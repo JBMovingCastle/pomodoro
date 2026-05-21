@@ -420,7 +420,6 @@ function tick() {
   if (!state.running) return;
   state.timeLeft--;
   updateUI();
-  playTick();
   if (state.timeLeft <= 0) {
     switchMode();
   }
