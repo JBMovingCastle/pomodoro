@@ -304,9 +304,9 @@ function resetDots() {
   dots.forEach(d => d.classList.remove('done', 'break-view'));
 }
 
-function playSound() {
+function playSound(endingMode) {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  const notes = state.mode === 'focus' ? [523.25, 659.25, 783.99] : [783.99, 659.25, 523.25];
+  const notes = endingMode === 'focus' ? [523.25, 659.25, 783.99] : [783.99, 659.25, 523.25];
   notes.forEach((freq, i) => {
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -320,10 +320,10 @@ function playSound() {
   });
 }
 
-function notify() {
-  const title = state.mode === 'focus' ? '🍅 时间到！该休息一下了' : '✅ 休息结束，开始专注吧';
-  const body = state.mode === 'focus'
-    ? `已完成 ${state.pomodoros + 1} 个番茄`
+function notify(endingMode) {
+  const title = endingMode === 'focus' ? '🍅 时间到！该休息一下了' : '✅ 休息结束，开始专注吧';
+  const body = endingMode === 'focus'
+    ? `已完成 ${state.pomodoros} 个番茄`
     : `${MODES.focus.time / 60} 分钟专注时间开始`;
   if (Notification.permission === 'granted') {
     new Notification(title, { body, icon: '🍅' });
@@ -332,6 +332,7 @@ function notify() {
 
 function switchMode() {
   stopTimer();
+  const endingMode = state.mode;
   if (state.mode === 'focus') {
     state.pomodoros++;
     if (state.pomodoros % 4 === 0) {
@@ -346,8 +347,8 @@ function switchMode() {
   state.timeLeft = MODES[state.mode].time;
   state.totalTime = MODES[state.mode].time;
   updateUI();
-  playSound();
-  notify();
+  playSound(endingMode);
+  notify(endingMode);
 }
 
 function tick() {
