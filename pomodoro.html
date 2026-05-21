@@ -185,6 +185,25 @@
 
   .dot.done { background: var(--focus); }
   .dot.done.break-view { background: var(--break); }
+
+  .btn-sound {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.5;
+  }
+  .btn-sound:hover { opacity: 1; }
 </style>
 </head>
 <body>
@@ -214,6 +233,8 @@
     <button class="btn btn-start focus" id="btnStart" title="开始">▶</button>
     <button class="btn" id="btnSkip" title="跳过">⏭</button>
   </div>
+
+  <button class="btn-sound" id="btnSound" title="静音切换 (M)">🔔</button>
 
   <div class="pomodoro-count" id="dots">
     <span class="dot"></span>
@@ -246,10 +267,12 @@ const elStatus = document.getElementById('status');
 const elBtnStart = document.getElementById('btnStart');
 const elBtnReset = document.getElementById('btnReset');
 const elBtnSkip = document.getElementById('btnSkip');
+const elBtnSound = document.getElementById('btnSound');
 const dots = document.querySelectorAll('.dot');
 
 let intervalId = null;
 let audioCtx = null;
+let soundEnabled = true;
 
 function formatTime(seconds) {
   const m = Math.floor(seconds / 60);
@@ -304,8 +327,50 @@ function resetDots() {
   dots.forEach(d => d.classList.remove('done', 'break-view'));
 }
 
-function playSound(endingMode) {
+function initAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTick() {
+  if (!soundEnabled) return;
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = 1000;
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + 0.04);
+}
+
+function playBtnSound(type) {
+  if (!soundEnabled) return;
+  initAudio();
+  const notes = type === 'start' ? [523.25, 659.25] : [659.25, 523.25];
+  notes.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15, audioCtx.currentTime + i * 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.08 + 0.2);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(audioCtx.currentTime + i * 0.08);
+    osc.stop(audioCtx.currentTime + i * 0.08 + 0.2);
+  });
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  elBtnSound.textContent = soundEnabled ? '🔔' : '🔕';
+  if (soundEnabled) playTick();
+}
+
+function playSound(endingMode) {
+  initAudio();
   const notes = endingMode === 'focus' ? [523.25, 659.25, 783.99] : [783.99, 659.25, 523.25];
   notes.forEach((freq, i) => {
     const osc = audioCtx.createOscillator();
@@ -355,6 +420,7 @@ function tick() {
   if (!state.running) return;
   state.timeLeft--;
   updateUI();
+  playTick();
   if (state.timeLeft <= 0) {
     switchMode();
   }
@@ -364,6 +430,7 @@ function startTimer() {
   state.running = true;
   intervalId = setInterval(tick, 1000);
   updateUI();
+  playBtnSound('start');
 }
 
 function stopTimer() {
@@ -392,11 +459,14 @@ function setMode(mode) {
 }
 
 elBtnStart.addEventListener('click', () => {
-  if (state.running) stopTimer(); else startTimer();
+  if (state.running) { stopTimer(); playBtnSound('pause'); }
+  else startTimer();
 });
 
 elBtnReset.addEventListener('click', resetTimer);
 elBtnSkip.addEventListener('click', skipTimer);
+
+elBtnSound.addEventListener('click', toggleSound);
 
 document.querySelectorAll('.mode-tab').forEach(tab => {
   tab.addEventListener('click', () => setMode(tab.dataset.mode));
@@ -405,10 +475,12 @@ document.querySelectorAll('.mode-tab').forEach(tab => {
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
-    state.running ? stopTimer() : startTimer();
+    if (state.running) { stopTimer(); playBtnSound('pause'); }
+    else startTimer();
   }
   if (e.code === 'KeyR') resetTimer();
   if (e.code === 'KeyS') skipTimer();
+  if (e.code === 'KeyM') toggleSound();
 });
 
 // Request notification permission on first interaction
